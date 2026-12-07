@@ -10,7 +10,7 @@ body {
     16px/1.5 Arial,
     sans-serif;
 }
-main {
+.site-shell {
   max-width: 780px;
   margin: auto;
   padding: 24px 20px 50px;
@@ -148,7 +148,7 @@ small {
 }
 
 /* Wider on a desktop, still comfortable on a narrow screen. */
-main {
+.site-shell {
   max-width: 1090px;
   padding-inline: clamp(16px, 3vw, 36px);
 }
@@ -535,4 +535,91 @@ input[type="hidden"] {
       color 150ms ease,
       border-color 150ms ease;
   }
+}
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  z-index: 1;
+  transform: translateY(-150%);
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: #fff;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+#main-content,
+.report,
+#submission-confirmation {
+  scroll-margin-top: 12px;
+}
+#main-content:focus-visible,
+.report:focus-visible {
+  outline-offset: -3px;
+}
+#location {
+  width: min(420px, 100%);
+}
+.submit-panel form > div {
+  min-width: 0;
+}
+.report-filters > div {
+  min-width: 0;
+}
+.report-filters select,
+.status-form select {
+  max-width: 100%;
+}
+.note-highlights {
+  margin: 14px 0 10px;
+  padding: 10px 12px;
+  background: #eef4f8;
+  border-radius: 4px;
+}
+.note-highlights h4 {
+  margin: 0;
+}
+.note-highlights ul {
+  margin: 6px 0 0;
+  padding-left: 24px;
+}
+.note-highlights li + li {
+  margin-top: 4px;
+}
+.form-error {
+  background: #fff0ec;
+  border-left-color: #7b2413;
+}
+@media (max-width: 420px) {
+  .portal-nav a {
+    padding: 8px 9px;
+  }
+  .report-filters > div {
+    flex: 1 1 100%;
+  }
+  .staff-reports .status-form > div {
+    max-width: 100%;
+  }
+}
+
+/* Status words stay visible alongside color and have the same badge shape. */
+.badge.reported,
+.badge.pending,
+.badge.repaired {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-weight: bold;
+}
+.badge.reported {
+  background: #e8eff4;
+  color: #24465d;
+}
+
+.priority.medium {
+  background: #efe7f6;
+  color: #553477;
 }

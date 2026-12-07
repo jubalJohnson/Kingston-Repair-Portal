@@ -139,8 +139,38 @@ function displayLocation(input) {
   return formatStreet(input);
 }
 
-function sortReports(reports) {
-  return [...reports].sort((a, b) => b.count - a.count || b.id - a.id);
+function reportPriority(count) {
+  if (count >= 6) return "high";
+  if (count >= 2) return "medium";
+  return "low";
+}
+
+function reportGroup(report, statuses) {
+  if (report.status === statuses[2]) return 4;
+  if (report.status === statuses[1]) return 3;
+  return ["high", "medium", "low"].indexOf(reportPriority(report.count));
+}
+
+function newestFirst(a, b) {
+  const aTime = Date.parse(a.lastReportedAt);
+  const bTime = Date.parse(b.lastReportedAt);
+  if (Number.isFinite(aTime) !== Number.isFinite(bTime))
+    return Number.isFinite(bTime) ? 1 : -1;
+  return bTime - aTime || b.id - a.id;
+}
+
+function compareReports(a, b, statuses, order = "standard") {
+  if (order === "date") return newestFirst(a, b);
+  const aGroup = reportGroup(a, statuses);
+  const bGroup = reportGroup(b, statuses);
+  const byCount = order === "count" || (order === "standard" && aGroup < 3);
+  return (
+    aGroup - bGroup || (byCount ? b.count - a.count : 0) || newestFirst(a, b)
+  );
+}
+
+function sortReports(reports, statuses, order) {
+  return [...reports].sort((a, b) => compareReports(a, b, statuses, order));
 }
 
 function mergeSavedReports(reports, statuses) {
@@ -181,13 +211,16 @@ function mergeSavedReports(reports, statuses) {
       openReports.set(key, saved);
     }
   }
-  return sortReports([...openReports.values(), ...repairedReports]);
+  return sortReports([...openReports.values(), ...repairedReports], statuses);
 }
 
 module.exports = {
   SUGGESTIONS,
   locationKey,
   displayLocation,
+  reportPriority,
+  reportGroup,
+  compareReports,
   sortReports,
   mergeSavedReports,
 };

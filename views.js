@@ -1,4 +1,11 @@
-const { SUGGESTIONS, locationKey } = require("./intersections");
+const {
+  SUGGESTIONS,
+  locationKey,
+  reportPriority,
+  reportGroup,
+  compareReports,
+  sortReports,
+} = require("./intersections");
 
 const STATUSES = ["Reported", "Temporarily patched", "Permanently repaired"];
 const FOLLOW_UP = STATUSES[1];
@@ -69,7 +76,8 @@ function layout(title, content, active = "public", pageTitle = title) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${pageTitle === PORTAL_NAME ? PORTAL_NAME : pageTitle + " | " + PORTAL_NAME}</title>
 <link rel="stylesheet" href="/style.css"></head>
-<body><main>
+<body><div class="site-shell">
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header class="portal-header"><span class="road-mark" aria-hidden="true"></span><div>
 <p class="eyebrow">Road maintenance</p>
 <h1>${title}</h1>
@@ -79,7 +87,7 @@ function layout(title, content, active = "public", pageTitle = title) {
   <a href="/report" ${active === "report" ? 'aria-current="page"' : ""}>Report a pothole</a>
   <a class="staff-nav-link" href="/staff" ${active === "staff" ? 'aria-current="page"' : ""}>Staff workspace</a>
 </nav>
-${content}</main></body></html>`;
+<main id="main-content" tabindex="-1">${content}</main></div></body></html>`;
 }
 
 function dateLabel(value) {
@@ -91,6 +99,22 @@ function dateLabel(value) {
 
 function locationNotesPath(id) {
   return "/staff/location?id=" + id;
+}
+
+function statusBadge(status, newLabel = "Reported") {
+  const style =
+    status === REPAIRED
+      ? "repaired"
+      : status === FOLLOW_UP
+        ? "pending"
+        : "reported";
+  return `<span class="badge ${style}">${escapeHtml(status === STATUSES[0] ? newLabel : status)}</span>`;
+}
+
+function priorityBadge(report) {
+  if (report.status !== STATUSES[0]) return "";
+  const level = reportPriority(report.count);
+  return `<span class="priority ${level}">${level[0].toUpperCase() + level.slice(1)} priority</span>`;
 }
 
 function queue(
@@ -108,23 +132,22 @@ function queue(
 ) {
   const cards = reports
     .map((report) => {
-      const high = report.count >= 2;
-      const pending = report.status === FOLLOW_UP;
       const repaired = report.status === REPAIRED;
-      return `<li class="report" id="report-${report.id}">
+      return `<li class="report" id="report-${report.id}" tabindex="-1">
       <div><strong>${staff ? `<a href="${locationNotesPath(report.id)}">${escapeHtml(report.location)}</a>` : escapeHtml(report.location)}</strong>
       <small>${report.count} ${report.count === 1 ? "report" : "reports"} · Last reported: ${dateLabel(report.lastReportedAt)}</small>
       ${staff && !repaired && returnedIds.has(report.id) ? '<span class="return-flag">Reported again after a permanent repair</span>' : ""}
       </div>
       <div class="report-status">
-        <span class="badge ${repaired ? "repaired" : pending ? "pending" : ""}">${escapeHtml(report.status)}</span>
-        ${!pending && !repaired ? `<span class="priority ${high ? "high" : "low"}">${high ? "High priority" : "Low priority"}</span>` : ""}
+        ${statusBadge(report.status)}
+        ${priorityBadge(report)}
       </div>
       ${
         staff
           ? `<form class="status-form" action="/update" method="post">
         <input type="hidden" name="id" value="${report.id}">
         ${staffFilters.search ? `<input type="hidden" name="q" value="${escapeHtml(staffFilters.search)}">` : ""}
+        ${staffFilters.order ? `<input type="hidden" name="order" value="${staffFilters.order}">` : ""}
         <div><label for="status-${report.id}">Update repair status<span class="visually-hidden"> for ${escapeHtml(report.location)}</span></label>
         <select id="status-${report.id}" name="status">
           ${STATUSES.map((status) => `<option value="${status}" ${status === report.status ? "selected" : ""}>${status}</option>`).join("")}
@@ -139,7 +162,6 @@ function queue(
     .join("");
   return `<section aria-labelledby="${headingId}">
     <h2 id="${headingId}">${title}</h2>
-    ${staff ? "" : '<p class="muted">Reports for the same open issue are grouped together. Open issues appear first. High priority means two or more reports, not a safety rating.</p>'}
     ${filters}
     ${cards ? `<ul class="reports${staff ? " staff-reports" : ""}">${cards}</ul>` : `<p class="empty">${emptyMessage}</p>`}
   </section>`;
@@ -163,19 +185,31 @@ function locationMatches(location, search) {
   return terms.every((term) => words.some((word) => word.includes(term)));
 }
 
-function publicQueue(reports, { search, status }) {
+function arrangeMenu(id, order, countValue = "count", includeRepairs = false) {
+  const options = [
+    [countValue, "Most reports"],
+    ["date", "Newest first"],
+  ];
+  if (includeRepairs) options.push(["repairs", "Most repeat repairs"]);
+  return `<div><label for="${id}">Arrange by</label>
+    <select id="${id}" name="order">
+      ${options.map(([value, label]) => `<option value="${value}"${value === order ? " selected" : ""}>${label}</option>`).join("")}
+    </select></div>`;
+}
+
+function publicQueue(reports, { search, status, order = "standard" }) {
   // Match each part of the search, so either street can come first.
   const matching = reports.filter(
     (report) =>
       (!status || report.status === status) &&
       locationMatches(report.location, search),
   );
-  // Keep the existing priority order within each group without changing the staff list.
-  const ordered = [
-    ...matching.filter((report) => report.status !== REPAIRED),
-    ...matching.filter((report) => report.status === REPAIRED),
-  ];
-  const filters = `<form class="report-filters" action="/#queue-heading" method="get">
+  const filters = `<p class="muted">${
+    order === "date"
+      ? "Entries are arranged by last-reported date, regardless of priority or repair status. Entries without a date appear last."
+      : "New reports come first: high (6+ reports), medium (2–5), then low (1). Temporary patches and permanent repairs follow. Priority reflects report counts, not road safety."
+  }</p>
+  <form class="report-filters" action="/#queue-heading" method="get">
     <div><label for="report-search">Search by street or intersection</label>
     <input id="report-search" name="q" type="search" value="${escapeHtml(search)}" maxlength="90" placeholder="Example: Division Princess"></div>
     <div><label for="report-filter-status">Repair status</label>
@@ -183,11 +217,12 @@ function publicQueue(reports, { search, status }) {
       <option value="">All statuses</option>
       ${STATUSES.map((option) => `<option value="${option}"${option === status ? " selected" : ""}>${option}</option>`).join("")}
     </select></div>
+    ${arrangeMenu("public-order", order, "standard")}
     <button class="icon-control" type="submit">${icon("search")} Apply filters</button>
-    ${search || status ? '<a class="clear-filters" href="/#queue-heading">Clear filters</a>' : ""}
+    ${search || status || order !== "standard" ? '<a class="clear-filters" href="/#queue-heading">Reset</a>' : ""}
   </form>
   <p class="result-count">Showing ${matching.length} of ${reports.length} ${reports.length === 1 ? "entry" : "entries"}</p>`;
-  return queue(ordered, {
+  return queue(sortReports(matching, STATUSES, order), {
     filters,
     emptyMessage: reports.length
       ? "No reports match your search or status filter."
@@ -195,10 +230,17 @@ function publicQueue(reports, { search, status }) {
   });
 }
 
-function publicPage(reports, filters = { search: "", status: "" }) {
+function publicPage(
+  reports,
+  filters = { search: "", status: "" },
+  sampleData = false,
+) {
+  const disclosure = sampleData
+    ? '<p class="notice"><strong>Sample data.</strong> Reports here are for demonstration, not current road conditions.</p>'
+    : "";
   return layout(
     PORTAL_NAME,
-    publicQueue(reports, filters),
+    disclosure + publicQueue(reports, filters),
     "public",
     "Public report list",
   );
@@ -210,28 +252,31 @@ function reportFormPage({
   input = "",
   description = "",
   error = "",
+  field = "",
 } = {}) {
+  const locationError = field === "location";
+  const descriptionError = field === "description";
   return layout(
     PORTAL_NAME,
     `
   <section class="submit-panel" aria-labelledby="submit-heading"><h2 id="submit-heading">Report a pothole</h2>
   <p>Send a sample report. No account needed.</p>
-  ${error ? `<p class="notice" role="alert">${escapeHtml(error)}</p>` : ""}
+  ${error ? `<p id="report-error" class="notice form-error" role="alert">${escapeHtml(error)} <a href="#${locationError ? "location" : "description"}">Go to the field</a>.</p>` : ""}
   ${
     report
-      ? `<div id="submission-confirmation" class="notice">
+      ? `<div id="submission-confirmation" class="notice" tabindex="-1">
     <p role="status">${added === "repeat" ? "Your report was added to the open issue at" : "Report submitted for"} <strong>${escapeHtml(report.location)}</strong>.</p>
     <p><a class="icon-control secondary-control" href="/#report-${report.id}">View this report ${icon("forward")}</a></p>
   </div>`
       : ""
   }
   <form method="post" action="/report"><div><label for="location">Street or intersection</label>
-  <input id="location" name="location" required maxlength="90" list="intersection-suggestions" value="${escapeHtml(input)}" placeholder="Start typing an intersection" aria-describedby="location-help">
+  <input id="location" name="location" required maxlength="90" list="intersection-suggestions" value="${escapeHtml(input)}" placeholder="Start typing an intersection" aria-describedby="location-help${locationError ? " report-error" : ""}"${locationError ? ' aria-invalid="true"' : ""}>
   <datalist id="intersection-suggestions">${SUGGESTIONS.map((location) => `<option value="${escapeHtml(location)}"></option>`).join("")}</datalist>
   <small id="location-help">Choose a suggestion or type a sample location.</small></div>
   <div class="description-field">
     <label for="description"><span class="icon-label">${icon("pin")} Where exactly? <span class="muted">(optional)</span></span></label>
-    <textarea id="description" name="description" rows="3" maxlength="${NOTE_LIMIT}" aria-describedby="description-help" placeholder="Example: Right lane near the northeast corner">${escapeHtml(description)}</textarea>
+    <textarea id="description" name="description" rows="3" maxlength="${NOTE_LIMIT}" aria-describedby="description-help${descriptionError ? " report-error" : ""}"${descriptionError ? ' aria-invalid="true"' : ""} placeholder="Example: Right lane near the northeast corner">${escapeHtml(description)}</textarea>
     <small id="description-help">Staff only. Up to ${NOTE_LIMIT} characters. Use sample details, not names or contact information.</small>
   </div>
   <button class="icon-control" type="submit">${icon("add")} Submit report</button></form>
@@ -241,13 +286,13 @@ function reportFormPage({
   );
 }
 
-function signInPage(message = "", returnTo = "/staff") {
+function signInPage(message = "", returnTo = "/staff", hosted = false) {
   return layout(
     "Staff workspace",
     `
   <section class="staff-panel" aria-labelledby="sign-in-heading">
     <h2 id="sign-in-heading">Staff sign-in</h2>
-    <p>Use the demo username and password shown in the terminal when the server starts.</p>
+    <p>${hosted ? "Use the demo credentials shared privately by the project owner." : "Use the demo username and password shown in the terminal when the server starts."}</p>
     ${message ? `<p class="notice" role="alert">${escapeHtml(message)}</p>` : ""}
     <form method="post" action="/login" class="staff-login">
       <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">
@@ -262,23 +307,79 @@ function signInPage(message = "", returnTo = "/staff") {
   );
 }
 
+function locationHighlights(notes) {
+  const unique = new Map();
+  for (const note of notes) {
+    const text = note.text.replace(/\s+/g, " ").trim();
+    const key = text.toLowerCase();
+    if (!unique.has(key)) unique.set(key, text);
+  }
+  if (!unique.size) return "";
+  const directions = new Set();
+  const opposites = [
+    ["northbound", "southbound"],
+    ["eastbound", "westbound"],
+  ];
+  for (const note of unique.values()) {
+    for (const word of note.match(
+      /\b(?:northbound|southbound|eastbound|westbound)\b/gi,
+    ) || []) {
+      directions.add(word.toLowerCase());
+    }
+  }
+  const differences = opposites.filter((pair) =>
+    pair.every((word) => directions.has(word)),
+  );
+  const examples = [...unique.values()].slice(0, 3);
+  return `<div class="note-highlights">
+    <h4>Quick highlights</h4>
+    <p class="muted">Showing ${examples.length} of ${unique.size} distinct notes. Duplicate wording is shown once here; all original notes are above.</p>
+    ${differences.length ? `<p><strong>Check the direction:</strong> Notes mention both ${differences.map((pair) => pair.join(" and ")).join(", and both ")}.</p>` : ""}
+    <ul>${examples.map((example) => `<li>${escapeHtml(example)}</li>`).join("")}</ul>
+  </div>`;
+}
+
 function staffPage(
   reports,
   savedId,
-  { search = "", repeatOnly = false, path = "/staff" } = {},
+  { search = "", repeatOnly = false, order, path = "/staff" } = {},
 ) {
   const { returnedIds, locations } = recurringLocations(reports);
   const tab = STAFF_TABS.find((item) => item.path === path) || STAFF_TABS[0];
   const isRepeatPage = tab.status === undefined;
+  const defaultOrder = isRepeatPage
+    ? "standard"
+    : tab.status === STATUSES[0]
+      ? "count"
+      : "date";
+  const arrangeBy = order || defaultOrder;
   const tabReports = isRepeatPage
     ? []
     : reports.filter((report) => report.status === tab.status);
   const matches = (report) =>
     locationMatches(report.location, search) &&
     (!repeatOnly || (report.status !== REPAIRED && returnedIds.has(report.id)));
-  const visibleReports = tabReports.filter(matches);
+  const visibleReports = sortReports(
+    tabReports.filter(matches),
+    STATUSES,
+    arrangeBy,
+  );
   const visibleLocations = isRepeatPage
-    ? locations.filter((location) => matches(location.report))
+    ? locations
+        .filter((location) => matches(location.report))
+        .sort((a, b) => {
+          if (arrangeBy === "date")
+            return compareReports(a.report, b.report, STATUSES, "date");
+          const group =
+            reportGroup(a.report, STATUSES) - reportGroup(b.report, STATUSES);
+          const repairs =
+            arrangeBy === "repairs"
+              ? b.fixedAgain - a.fixedAgain || b.reportedAgain - a.reportedAgain
+              : 0;
+          return (
+            group || repairs || compareReports(a.report, b.report, STATUSES)
+          );
+        })
     : [];
   const filtered = Boolean(search || repeatOnly);
   const total = isRepeatPage ? locations.length : tabReports.length;
@@ -288,9 +389,10 @@ function staffPage(
   const filters = `<form class="report-filters staff-filters" action="${tab.path}" method="get" aria-label="Filter ${tab.title.toLowerCase()}">
     <div><label for="staff-search">Search this tab</label>
     <input id="staff-search" type="search" name="q" maxlength="90" value="${escapeHtml(search)}" placeholder="Street or intersection"></div>
+    ${arrangeMenu("staff-order", arrangeBy, isRepeatPage ? "standard" : "count", isRepeatPage)}
     ${isRepeatPage ? `<label class="filter-check"><input type="checkbox" name="repeat" value="1"${repeatOnly ? " checked" : ""}> Only open issues</label>` : ""}
     <button class="icon-control" type="submit">${icon("search")} Apply filters</button>
-    ${filtered ? `<a class="clear-filters" href="${tab.path}">Clear filters</a>` : ""}
+    ${filtered || arrangeBy !== defaultOrder ? `<a class="clear-filters" href="${tab.path}">Reset</a>` : ""}
   </form>
   ${filtered ? `<p class="result-count">Showing ${visible} of ${total}.</p>` : ""}`;
   return layout(
@@ -311,18 +413,28 @@ function staffPage(
   </nav>
   ${
     isRepeatPage
-      ? repeatLocationsList(visibleLocations, filtered, filters)
+      ? repeatLocationsList(visibleLocations, filtered, filters, arrangeBy)
       : queue(visibleReports, {
           staff: true,
           savedId,
           headingId: "staff-queue",
           title: tab.title,
           returnedIds,
-          filters,
+          filters:
+            (tab.status === STATUSES[0]
+              ? `<p class="muted">${
+                  arrangeBy === "date"
+                    ? "Newest by last-reported date, regardless of priority."
+                    : "High (6+ reports), medium (2–5), then low (1). Higher report counts come first."
+                }</p>`
+              : "") + filters,
           emptyMessage: filtered
             ? "No reports match these filters."
             : tab.empty,
-          staffFilters: { search },
+          staffFilters: {
+            search,
+            order: arrangeBy === defaultOrder ? "" : arrangeBy,
+          },
         })
   }`,
     "staff",
@@ -356,21 +468,13 @@ function recurringLocations(reports) {
     }
     if (report.status === REPAIRED) repairedLocations.add(key);
   }
-  const locations = [...latestByLocation.values()].sort(
-    (a, b) =>
-      b.fixedAgain - a.fixedAgain ||
-      b.reportedAgain - a.reportedAgain ||
-      Number(a.report.status === REPAIRED) -
-        Number(b.report.status === REPAIRED) ||
-      b.report.id - a.report.id,
-  );
-  return { returnedIds, locations };
+  return { returnedIds, locations: [...latestByLocation.values()] };
 }
 
-function repeatLocationsList(locations, filtered, filters) {
+function repeatLocationsList(locations, filtered, filters, order) {
   return `<section aria-labelledby="repeat-locations">
     <h2 id="repeat-locations">Repeat issues</h2>
-    <p>Locations with the most repeat permanent repairs rank first. Select a location to read its notes and repair history.</p>
+    <p>${order === "date" ? "Locations are arranged by last-reported date, regardless of priority or repair status." : "New reports come first (high, medium, then low), followed by temporary patches and permanent repairs."} Select a location to read its notes and repair history.</p>
     ${filters}
     ${
       locations.length
@@ -382,7 +486,7 @@ function repeatLocationsList(locations, filtered, filters) {
         <div><strong><a href="${locationNotesPath(report.id)}">${escapeHtml(report.location)}</a></strong>
         <small>Last reported: ${dateLabel(report.lastReportedAt)}</small>
         <small>Fixed again: ${fixedAgain} · Reported again: ${reportedAgain}</small></div></div>
-        <span class="badge ${report.status === REPAIRED ? "repaired" : report.status === FOLLOW_UP ? "pending" : ""}">${report.status === STATUSES[0] ? "New report" : escapeHtml(report.status)}</span>
+        <div class="report-status">${statusBadge(report.status, "New report")} ${priorityBadge(report)}</div>
       </li>`,
         )
         .join("")}
@@ -393,11 +497,7 @@ function repeatLocationsList(locations, filtered, filters) {
 }
 
 function locationHistoryPage(selected, reports) {
-  const history = [...reports].sort(
-    (a, b) =>
-      Number(a.status === REPAIRED) - Number(b.status === REPAIRED) ||
-      b.id - a.id,
-  );
+  const history = sortReports(reports, STATUSES);
   return layout(
     "Location notes",
     `
@@ -422,7 +522,7 @@ function locationHistoryPage(selected, reports) {
               notes.length
                 ? `<ul class="location-notes">
               ${notes.map((note) => `<li><p>${escapeHtml(note.text)}</p><small>${dateLabel(note.submittedAt)}</small></li>`).join("")}
-            </ul>`
+            </ul>${locationHighlights(notes)}`
                 : '<p class="muted">No location notes were added for this issue.</p>'
             }
             ${report.id === selected.id ? "" : `<a href="${staffPathForStatus(report.status)}#report-${report.id}">Open this report in staff queue</a>`}
