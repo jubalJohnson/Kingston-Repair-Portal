@@ -1,12 +1,23 @@
-[
-  {
-    "id": 2,
-    "location": "Diviston AND Princess",
-    "status": "Reported"
-  },
-  {
-    "id": 1,
-    "location": "Diviston AND Princess",
-    "status": "Reported"
-  }
-]
+{
+  "nextId": 4,
+  "reports": [
+    {
+      "id": 3,
+      "location": "Erie Court at Pratt Drive",
+      "status": "Reported",
+      "count": 2
+    },
+    {
+      "id": 1,
+      "location": "Division Street at Princess Street",
+      "status": "Reported",
+      "count": 3
+    },
+    {
+      "id": 2,
+      "location": "Princess Street at Wellington Street",
+      "status": "Reported",
+      "count": 1
+    }
+  ]
+}
