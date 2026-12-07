@@ -89,12 +89,19 @@ function createServer({
             "text/css",
           );
         }
-        if (url.pathname === "/")
+        if (url.pathname === "/") {
+          const search = (url.searchParams.get("q") || "").slice(0, 90).trim();
+          const chosenStatus = url.searchParams.get("status");
+          const status = STATUSES.includes(chosenStatus) ? chosenStatus : "";
           return send(
             res,
             200,
-            publicPage(reports, url.searchParams.get("added")),
+            publicPage(reports, url.searchParams.get("added"), {
+              search,
+              status,
+            }),
           );
+        }
         if (url.pathname === "/staff") {
           const savedId = Number(url.searchParams.get("saved"));
           return send(

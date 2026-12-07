@@ -2,6 +2,7 @@ const { SUGGESTIONS } = require("./intersections");
 
 const STATUSES = ["Reported", "Temporarily patched", "Permanently repaired"];
 const FOLLOW_UP = STATUSES[1];
+const REPAIRED = STATUSES[2];
 const PORTAL_NAME = "Kingston Road Repair Portal";
 
 // User-submitted text is displayed, never interpreted as HTML.
@@ -36,7 +37,15 @@ function layout(title, content, active = "public") {
 ${content}</main></body></html>`;
 }
 
-function queue(reports, { staff = false, savedId = 0 } = {}) {
+function queue(
+  reports,
+  {
+    staff = false,
+    savedId = 0,
+    filters = "",
+    emptyMessage = "No reports yet.",
+  } = {},
+) {
   const cards = reports
     .map((report) => {
       const high = report.count >= 2;
@@ -65,12 +74,60 @@ function queue(reports, { staff = false, savedId = 0 } = {}) {
     .join("");
   return `<section aria-labelledby="queue-heading">
     <h2 id="queue-heading">${staff ? "Staff repair queue" : "Public report list"}</h2>
-    <p class="muted">Most submissions first. High priority means two or more submissions, not a safety assessment.</p>
-    ${cards ? `<ul class="reports">${cards}</ul>` : '<p class="empty">No reports yet.</p>'}
+    <p class="muted">${staff ? "Most submissions first." : "Active reports first, then permanently repaired roads. Each group is sorted by number of submissions."} High priority means two or more submissions, not a safety assessment.</p>
+    ${filters}
+    ${cards ? `<ul class="reports">${cards}</ul>` : `<p class="empty">${emptyMessage}</p>`}
   </section>`;
 }
 
-function publicPage(reports, added) {
+function searchWords(value) {
+  return (
+    value
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .match(/[\p{L}\p{N}]+/gu) || []
+  );
+}
+
+function publicQueue(reports, { search, status }) {
+  // Match each part of the search, so either street can come first.
+  const terms = searchWords(search).filter(
+    (word) => word !== "and" && word !== "at",
+  );
+  const matching = reports.filter((report) => {
+    if (status && report.status !== status) return false;
+    const locationWords = searchWords(report.location);
+    return terms.every((term) =>
+      locationWords.some((word) => word.includes(term)),
+    );
+  });
+  // Keep the existing priority order within each group without changing the staff list.
+  const ordered = [
+    ...matching.filter((report) => report.status !== REPAIRED),
+    ...matching.filter((report) => report.status === REPAIRED),
+  ];
+  const filters = `<form class="report-filters" action="/#queue-heading" method="get">
+    <div><label for="report-search">Search by street or intersection</label>
+    <input id="report-search" name="q" type="search" value="${escapeHtml(search)}" maxlength="90" placeholder="Example: Division Princess"></div>
+    <div><label for="report-filter-status">Repair status</label>
+    <select id="report-filter-status" name="status">
+      <option value="">All statuses</option>
+      ${STATUSES.map((option) => `<option value="${option}"${option === status ? " selected" : ""}>${option}</option>`).join("")}
+    </select></div>
+    <button type="submit">Apply filters</button>
+    ${search || status ? '<a class="clear-filters" href="/#queue-heading">Clear filters</a>' : ""}
+  </form>
+  <p class="result-count">Showing ${matching.length} of ${reports.length} ${reports.length === 1 ? "report" : "reports"}</p>`;
+  return queue(ordered, {
+    filters,
+    emptyMessage: reports.length
+      ? "No reports match your search or status filter."
+      : "No reports yet.",
+  });
+}
+
+function publicPage(reports, added, filters = { search: "", status: "" }) {
   return layout(
     PORTAL_NAME,
     `
@@ -88,7 +145,7 @@ function publicPage(reports, added) {
         ? '<p class="notice" role="status">Report submitted.</p>'
         : ""
   }
-  </section>${queue(reports)}`,
+  </section>${publicQueue(reports, filters)}`,
   );
 }
 
