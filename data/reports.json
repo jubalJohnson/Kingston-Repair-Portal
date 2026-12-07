@@ -1,11 +1,18 @@
 {
-  "nextId": 4,
+  "nextId": 5,
   "reports": [
     {
       "id": 1,
       "location": "Division Street at Princess Street",
       "status": "Permanently repaired",
-      "count": 4
+      "count": 5
+    },
+    {
+      "id": 4,
+      "location": "Division Street at Princess Street",
+      "status": "Temporarily patched",
+      "count": 2,
+      "lastReportedAt": "2026-12-07T01:11:40.769Z"
     },
     {
       "id": 3,

@@ -4,6 +4,10 @@ const STATUSES = ["Reported", "Temporarily patched", "Permanently repaired"];
 const FOLLOW_UP = STATUSES[1];
 const REPAIRED = STATUSES[2];
 const PORTAL_NAME = "Kingston Road Repair Portal";
+const KINGSTON_DATE = new Intl.DateTimeFormat("en-CA", {
+  dateStyle: "medium",
+  timeZone: "America/Toronto",
+});
 
 // User-submitted text is displayed, never interpreted as HTML.
 function escapeHtml(value) {
@@ -49,18 +53,24 @@ function queue(
   const cards = reports
     .map((report) => {
       const high = report.count >= 2;
+      const pending = report.status === FOLLOW_UP;
+      const repaired = report.status === REPAIRED;
+      const date = Date.parse(report.lastReportedAt);
+      const reportedWhen = Number.isFinite(date)
+        ? `<time datetime="${new Date(date).toISOString()}">${KINGSTON_DATE.format(date)}</time>`
+        : "Not recorded";
       return `<li class="report" id="report-${report.id}">
       <div><strong>${escapeHtml(report.location)}</strong>
-      <small>Report #${report.id} · ${report.count} ${report.count === 1 ? "submission" : "submissions"}</small></div>
+      <small>Last reported: ${reportedWhen} · ${report.count} ${report.count === 1 ? "submission" : "submissions"}</small></div>
       <div class="report-status">
-        <span class="badge ${report.status === FOLLOW_UP ? "pending" : ""}">${escapeHtml(report.status)}</span>
-        <span class="priority ${high ? "high" : "low"}">${high ? "High priority" : "Low priority"}</span>
+        <span class="badge ${repaired ? "repaired" : pending ? "pending" : ""}">${escapeHtml(report.status)}</span>
+        ${!pending && !repaired ? `<span class="priority ${high ? "high" : "low"}">${high ? "High priority" : "Low priority"}</span>` : ""}
       </div>
       ${
         staff
           ? `<form class="status-form" action="/update" method="post">
         <input type="hidden" name="id" value="${report.id}">
-        <div><label for="status-${report.id}">Repair status for report #${report.id}</label>
+        <div><label for="status-${report.id}">Update repair status<span class="visually-hidden"> for ${escapeHtml(report.location)}</span></label>
         <select id="status-${report.id}" name="status">
           ${STATUSES.map((status) => `<option value="${status}" ${status === report.status ? "selected" : ""}>${status}</option>`).join("")}
         </select></div>
@@ -74,7 +84,7 @@ function queue(
     .join("");
   return `<section aria-labelledby="queue-heading">
     <h2 id="queue-heading">${staff ? "Staff repair queue" : "Public report list"}</h2>
-    <p class="muted">${staff ? "Most submissions first." : "Active reports first, then permanently repaired roads. Each group is sorted by number of submissions."} High priority means two or more submissions, not a safety assessment.</p>
+    <p class="muted">${staff ? "Most submissions first." : "Open reports first, then permanently repaired roads. Each group is sorted by number of submissions."} For reports not yet patched, high priority means two or more submissions, not a safety assessment.</p>
     ${filters}
     ${cards ? `<ul class="reports">${cards}</ul>` : `<p class="empty">${emptyMessage}</p>`}
   </section>`;

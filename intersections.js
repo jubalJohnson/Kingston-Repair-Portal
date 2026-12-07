@@ -144,26 +144,38 @@ function sortReports(reports) {
 }
 
 function mergeSavedReports(reports, statuses) {
-  const grouped = new Map();
+  const openReports = new Map();
+  const repairedReports = [];
   for (const report of [...reports].sort((a, b) => a.id - b.id)) {
     const key = locationKey(report.location);
     const count =
       Number.isSafeInteger(report.count) && report.count > 0 ? report.count : 1;
-    const match = grouped.get(key);
+    const saved = {
+      ...report,
+      location: displayLocation(report.location),
+      count,
+    };
+    if (saved.status === statuses[2]) {
+      repairedReports.push(saved);
+      continue;
+    }
+    const match = openReports.get(key);
     if (match) {
       match.count += count;
       // Keep the oldest report number and any repair status already recorded.
       if (statuses.indexOf(report.status) > statuses.indexOf(match.status))
         match.status = report.status;
+      if (
+        Date.parse(report.lastReportedAt) >
+        (Date.parse(match.lastReportedAt) || -Infinity)
+      ) {
+        match.lastReportedAt = report.lastReportedAt;
+      }
     } else {
-      grouped.set(key, {
-        ...report,
-        location: displayLocation(report.location),
-        count,
-      });
+      openReports.set(key, saved);
     }
   }
-  return sortReports([...grouped.values()]);
+  return sortReports([...openReports.values(), ...repairedReports]);
 }
 
 module.exports = {

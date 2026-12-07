@@ -18,6 +18,7 @@ const {
 
 const STAFF_USERNAME = "employee";
 const SESSION_SECONDS = 60 * 60;
+const REPAIRED = STATUSES[2];
 
 function createServer({
   dataFile = path.join(__dirname, "data", "reports.json"),
@@ -193,8 +194,26 @@ function createServer({
         const status = form.get("status");
         if (!STATUSES.includes(status))
           return send(res, 400, errorPage("Choose a valid repair status."));
-        if (!reports.some((report) => report.id === id))
-          return send(res, 404, errorPage("Report not found."));
+        const current = reports.find((report) => report.id === id);
+        if (!current) return send(res, 404, errorPage("Report not found."));
+        if (
+          current.status === REPAIRED &&
+          status !== REPAIRED &&
+          reports.some(
+            (report) =>
+              report.id !== id &&
+              report.status !== REPAIRED &&
+              locationKey(report.location) === locationKey(current.location),
+          )
+        ) {
+          return send(
+            res,
+            409,
+            errorPage(
+              "This intersection already has an open report. Update that report in the staff workspace.",
+            ),
+          );
+        }
         save(
           reports.map((report) =>
             report.id === id ? { ...report, status } : report,
@@ -211,14 +230,17 @@ function createServer({
           400,
           errorPage("Enter a street or intersection, up to 90 characters."),
         );
+      const lastReportedAt = new Date().toISOString();
+      // A permanent repair closes this issue. Keep it as history when a new report comes in.
       const match = reports.find(
-        (report) => locationKey(report.location) === key,
+        (report) =>
+          report.status !== REPAIRED && locationKey(report.location) === key,
       );
       if (match) {
         save(
           reports.map((report) =>
             report.id === match.id
-              ? { ...report, count: report.count + 1 }
+              ? { ...report, count: report.count + 1, lastReportedAt }
               : report,
           ),
         );
@@ -231,6 +253,7 @@ function createServer({
         location: displayLocation(input),
         status: STATUSES[0],
         count: 1,
+        lastReportedAt,
       };
       save([report, ...reports]);
       return redirect(res, "/?added=new");

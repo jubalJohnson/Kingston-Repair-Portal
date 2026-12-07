@@ -271,3 +271,27 @@ input[type="hidden"] {
   align-self: center;
   padding: 6px 0;
 }
+
+.badge.pending,
+.badge.repaired {
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-weight: bold;
+}
+.badge.pending {
+  background: #fff1d6;
+}
+.badge.repaired {
+  background: #e2f3e6;
+  color: #205636;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
