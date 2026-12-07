@@ -248,12 +248,20 @@ function createServer({
       }
       if (reports.length >= 300)
         return send(res, 409, errorPage("The local demo queue is full."));
+      const previousRepairId = reports.reduce(
+        (latest, report) =>
+          report.status === REPAIRED && locationKey(report.location) === key
+            ? Math.max(latest, report.id)
+            : latest,
+        0,
+      );
       const report = {
         id: nextId++,
         location: displayLocation(input),
         status: STATUSES[0],
         count: 1,
         lastReportedAt,
+        previousRepairId: previousRepairId || null,
       };
       save([report, ...reports]);
       return redirect(res, "/?added=new");

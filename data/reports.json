@@ -1,6 +1,14 @@
 {
-  "nextId": 5,
+  "nextId": 6,
   "reports": [
+    {
+      "id": 5,
+      "location": "Pine Street at Barrie Street",
+      "status": "Reported",
+      "count": 1,
+      "lastReportedAt": "2026-12-07T03:28:13.554Z",
+      "previousRepairId": null
+    },
     {
       "id": 1,
       "location": "Division Street at Princess Street",

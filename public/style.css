@@ -296,44 +296,57 @@ input[type="hidden"] {
   white-space: nowrap;
 }
 
-.staff-shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 14px;
+.submit-panel {
+  margin-top: 16px;
+  padding: 16px;
+  background: #f4f7f9;
+  border: 1px solid #d3dfe7;
+  border-radius: 6px;
 }
-.chart-summary {
-  margin-top: 12px;
+.report-filters {
+  padding: 12px;
+  background: #f4f7f9;
+  border-radius: 6px;
+}
+.staff-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px;
+  padding: 14px 0 4px;
+  border: 0;
+}
+.staff-shortcuts a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #c5d5e1;
+  border-radius: 6px;
+  background: #f4f7f9;
   font-weight: bold;
 }
-.cycle-chart {
-  display: grid;
-  gap: 8px;
-  padding-left: 24px;
-  max-width: 660px;
+.staff-shortcuts a:hover {
+  background: #e7f1f7;
+  border-color: #6b8ba3;
 }
-.cycle-chart li {
-  padding: 4px 0;
+.staff-shortcuts strong {
+  min-width: 1.65rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dfeaf2;
+  text-align: center;
 }
-.cycle-chart strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.cycle-chart meter {
-  width: min(70%, 400px);
-  height: 22px;
-  vertical-align: middle;
-  accent-color: #24465d;
-}
-.cycle-chart meter::-webkit-meter-optimum-value {
-  background: #346987;
-}
-.cycle-chart meter::-moz-meter-bar {
-  background: #346987;
-}
-.cycle-chart span {
+.return-flag {
   display: inline-block;
-  margin-left: 8px;
-  font-size: 0.9rem;
-  vertical-align: middle;
+  padding: 2px 7px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: #fff1d6;
+  color: #683d08;
+  font-size: 0.875rem;
+  font-weight: bold;
+}
+.repeat-list a {
+  text-underline-offset: 3px;
 }
