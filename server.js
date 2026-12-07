@@ -1,7 +1,14 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { STATUSES, publicPage, errorPage } = require("./views");
+const { createHash, randomBytes, timingSafeEqual } = require("node:crypto");
+const {
+  STATUSES,
+  publicPage,
+  staffPage,
+  signInPage,
+  errorPage,
+} = require("./views");
 const {
   locationKey,
   displayLocation,
@@ -9,9 +16,18 @@ const {
   mergeSavedReports,
 } = require("./intersections");
 
+const STAFF_USERNAME = "employee";
+const SESSION_SECONDS = 60 * 60;
+
 function createServer({
   dataFile = path.join(__dirname, "data", "reports.json"),
+  staffPassword = randomBytes(12).toString("hex"),
 } = {}) {
+  // This demo keeps sign-in sessions in memory. Restarting invalidates them.
+  const passwordHash = hash(staffPassword);
+  const sessions = new Map();
+  let failedAttempts = 0;
+  let attemptWindowEnds = 0;
   let reports = [];
   let nextId = 1;
   try {
@@ -54,6 +70,13 @@ function createServer({
         return send(res, 403, errorPage("Use the local demo address."));
       const origin = "http://" + req.headers.host;
       const url = new URL(req.url, origin);
+      const now = Date.now();
+      const token = (req.headers.cookie || "").match(
+        /(?:^|;\s*)repair_staff=([a-f0-9]{64})(?:;|$)/,
+      )?.[1];
+      for (const [session, expires] of sessions)
+        if (expires <= now) sessions.delete(session);
+      const isStaff = sessions.has(token);
       if (req.method === "GET") {
         if (url.pathname === "/style.css") {
           return send(
@@ -72,6 +95,14 @@ function createServer({
             200,
             publicPage(reports, url.searchParams.get("added")),
           );
+        if (url.pathname === "/staff") {
+          const savedId = Number(url.searchParams.get("saved"));
+          return send(
+            res,
+            200,
+            isStaff ? staffPage(reports, savedId) : signInPage(),
+          );
+        }
         return send(res, 404, errorPage("Page not found."));
       }
 
@@ -89,11 +120,82 @@ function createServer({
           403,
           errorPage("This form must come from the local portal."),
         );
-      if (url.pathname !== "/report")
+      if (!["/report", "/login", "/logout", "/update"].includes(url.pathname)) {
         return send(res, 404, errorPage("Page not found."));
+      }
+      if (["/update", "/logout"].includes(url.pathname) && !isStaff) {
+        return send(
+          res,
+          403,
+          errorPage("Sign in as demo staff to make that change."),
+        );
+      }
       const form = await readForm(req);
       if (!form)
         return send(res, 400, errorPage("Invalid form or form too large."));
+      if (url.pathname === "/login") {
+        if (now >= attemptWindowEnds) {
+          attemptWindowEnds = now + 60_000;
+          failedAttempts = 0;
+        }
+        if (failedAttempts >= 8)
+          return send(
+            res,
+            429,
+            signInPage("Too many attempts. Try again in one minute."),
+          );
+        const username = (form.get("username") || "").trim();
+        const suppliedPassword = form.get("password") || "";
+        const passwordMatches = timingSafeEqual(
+          hash(suppliedPassword),
+          passwordHash,
+        );
+        if (username !== STAFF_USERNAME || !passwordMatches) {
+          failedAttempts++;
+          return send(
+            res,
+            401,
+            signInPage("The username or password did not match."),
+          );
+        }
+        failedAttempts = 0;
+        if (token) sessions.delete(token);
+        const newToken = randomBytes(32).toString("hex");
+        sessions.set(newToken, now + SESSION_SECONDS * 1000);
+        res.setHeader(
+          "Set-Cookie",
+          "repair_staff=" +
+            newToken +
+            "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
+            SESSION_SECONDS,
+        );
+        return redirect(res, "/staff");
+      }
+
+      if (url.pathname === "/logout") {
+        sessions.delete(token);
+        res.setHeader(
+          "Set-Cookie",
+          "repair_staff=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+        );
+        return redirect(res, "/staff");
+      }
+
+      if (url.pathname === "/update") {
+        const id = Number(form.get("id"));
+        const status = form.get("status");
+        if (!STATUSES.includes(status))
+          return send(res, 400, errorPage("Choose a valid repair status."));
+        if (!reports.some((report) => report.id === id))
+          return send(res, 404, errorPage("Report not found."));
+        save(
+          reports.map((report) =>
+            report.id === id ? { ...report, status } : report,
+          ),
+        );
+        return redirect(res, "/staff?saved=" + id + "#report-" + id);
+      }
+
       const input = (form.get("location") || "").trim();
       const key = locationKey(input);
       if (!key || input.length > 90)
@@ -137,6 +239,10 @@ function createServer({
   });
 }
 
+function hash(value) {
+  return createHash("sha256").update(value).digest();
+}
+
 async function readForm(req) {
   if (
     !(req.headers["content-type"] || "").startsWith(
@@ -166,8 +272,12 @@ function redirect(res, location) {
 }
 
 if (require.main === module) {
-  createServer().listen(3000, "127.0.0.1", () =>
-    console.log("Open http://127.0.0.1:3000"),
-  );
+  const staffPassword = randomBytes(12).toString("hex");
+  createServer({ staffPassword }).listen(3000, "127.0.0.1", () => {
+    console.log("Open http://127.0.0.1:3000");
+    console.log("Demo staff username: " + STAFF_USERNAME);
+    console.log("Demo staff password: " + staffPassword);
+    console.log("This local password changes each time you start the app.");
+  });
 }
 module.exports = { createServer };

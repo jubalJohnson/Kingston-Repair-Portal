@@ -2,16 +2,16 @@
   "nextId": 4,
   "reports": [
     {
-      "id": 3,
-      "location": "Erie Court at Pratt Drive",
-      "status": "Reported",
-      "count": 2
-    },
-    {
       "id": 1,
       "location": "Division Street at Princess Street",
-      "status": "Reported",
-      "count": 3
+      "status": "Permanently repaired",
+      "count": 4
+    },
+    {
+      "id": 3,
+      "location": "Erie Court at Pratt Drive",
+      "status": "Permanently repaired",
+      "count": 2
     },
     {
       "id": 2,

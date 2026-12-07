@@ -236,3 +236,27 @@ input[type="hidden"] {
       color 150ms ease;
   }
 }
+
+.staff-login {
+  margin-top: 16px;
+}
+.staff-login input {
+  width: min(235px, 75vw);
+}
+.status-form {
+  margin-left: auto;
+}
+.report-notice {
+  flex: 0 0 100%;
+  margin: 0;
+}
+.report:target {
+  outline: 2px solid #38678b;
+  outline-offset: -2px;
+}
+@media (max-width: 600px) {
+  .status-form {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
