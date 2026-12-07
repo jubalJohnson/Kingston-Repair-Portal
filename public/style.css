@@ -295,3 +295,45 @@ input[type="hidden"] {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.staff-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 14px;
+}
+.chart-summary {
+  margin-top: 12px;
+  font-weight: bold;
+}
+.cycle-chart {
+  display: grid;
+  gap: 8px;
+  padding-left: 24px;
+  max-width: 660px;
+}
+.cycle-chart li {
+  padding: 4px 0;
+}
+.cycle-chart strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.cycle-chart meter {
+  width: min(70%, 400px);
+  height: 22px;
+  vertical-align: middle;
+  accent-color: #24465d;
+}
+.cycle-chart meter::-webkit-meter-optimum-value {
+  background: #346987;
+}
+.cycle-chart meter::-moz-meter-bar {
+  background: #346987;
+}
+.cycle-chart span {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.9rem;
+  vertical-align: middle;
+}

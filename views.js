@@ -1,4 +1,4 @@
-const { SUGGESTIONS } = require("./intersections");
+const { SUGGESTIONS, locationKey } = require("./intersections");
 
 const STATUSES = ["Reported", "Temporarily patched", "Permanently repaired"];
 const FOLLOW_UP = STATUSES[1];
@@ -48,6 +48,8 @@ function queue(
     savedId = 0,
     filters = "",
     emptyMessage = "No reports yet.",
+    headingId = "queue-heading",
+    title = "Public report list",
   } = {},
 ) {
   const cards = reports
@@ -82,9 +84,9 @@ function queue(
     </li>`;
     })
     .join("");
-  return `<section aria-labelledby="queue-heading">
-    <h2 id="queue-heading">${staff ? "Staff repair queue" : "Public report list"}</h2>
-    <p class="muted">${staff ? "Most submissions first." : "Open reports first, then permanently repaired roads. Each group is sorted by number of submissions."} For reports not yet patched, high priority means two or more submissions, not a safety assessment.</p>
+  return `<section aria-labelledby="${headingId}">
+    <h2 id="${headingId}">${title}</h2>
+    ${staff ? "" : '<p class="muted">Open reports first, then permanently repaired roads. Each group is sorted by number of submissions. For reports not yet patched, high priority means two or more submissions, not a safety assessment.</p>'}
     ${filters}
     ${cards ? `<ul class="reports">${cards}</ul>` : `<p class="empty">${emptyMessage}</p>`}
   </section>`;
@@ -180,6 +182,29 @@ function signInPage(message = "") {
 }
 
 function staffPage(reports, savedId) {
+  const groups = [
+    {
+      status: STATUSES[0],
+      id: "new-reports",
+      title: "New reports",
+      empty: "No new reports.",
+    },
+    {
+      status: FOLLOW_UP,
+      id: "temporary-patches",
+      title: "Temporarily patched",
+      empty: "No temporary patches.",
+    },
+    {
+      status: REPAIRED,
+      id: "permanent-repairs",
+      title: "Permanently repaired",
+      empty: "No permanent repairs yet.",
+    },
+  ].map((group) => ({
+    ...group,
+    reports: reports.filter((report) => report.status === group.status),
+  }));
   return layout(
     "Staff workspace",
     `
@@ -188,9 +213,64 @@ function staffPage(reports, savedId) {
       <p class="muted">Update a repair status below. Residents can see changes on the public page.</p></div>
     <form action="/logout" method="post"><button type="submit">Sign out</button></form>
   </section>
-  ${queue(reports, { staff: true, savedId })}`,
+  <div class="staff-shortcuts" aria-label="Staff workspace sections" role="navigation">
+    ${groups.map((group) => `<a href="#${group.id}">${group.title} (${group.reports.length})</a>`).join("")}
+    <a href="#repeat-locations">Repeat locations chart</a>
+  </div>
+  <p class="muted">Within each group, reports with the most submissions appear first. Use report counts to guide review, not to assess road safety.</p>
+  ${groups
+    .map((group) =>
+      queue(group.reports, {
+        staff: true,
+        savedId,
+        headingId: group.id,
+        title: `${group.title} (${group.reports.length})`,
+        emptyMessage: group.empty,
+      }),
+    )
+    .join("")}
+  ${repeatLocationsChart(reports)}`,
     "staff",
   );
+}
+
+function repeatLocationsChart(reports) {
+  const locations = new Map();
+  for (const report of reports) {
+    const key = locationKey(report.location);
+    if (!locations.has(key))
+      locations.set(key, { label: report.location, cycles: 0 });
+    // Count separate report records, not the number of people who submitted them.
+    locations.get(key).cycles++;
+  }
+  const ranked = [...locations.values()].sort(
+    (a, b) => b.cycles - a.cycles || a.label.localeCompare(b.label, "en-CA"),
+  );
+  const leading = ranked.slice(0, 5);
+  const max = Math.max(2, leading[0]?.cycles || 0);
+  const repeats = ranked.filter((location) => location.cycles > 1).length;
+  return `<section aria-labelledby="repeat-locations">
+    <h2 id="repeat-locations">Repeat locations</h2>
+    <p>A report cycle starts with a new issue. Multiple submissions before a permanent repair still count as one cycle. A new report after a permanent repair starts another cycle.</p>
+    <p class="muted">Use this prototype’s report history to flag locations for inspection, not to decide whether to resurface a road.</p>
+    ${
+      leading.length
+        ? `
+      <p class="chart-summary">${repeats} of ${ranked.length} locations had more than one report cycle. Showing up to 5 locations.</p>
+      <ol class="cycle-chart">
+        ${leading
+          .map(
+            ({ label, cycles }) => `<li>
+          <strong>${escapeHtml(label)}</strong>
+          <meter min="0" max="${max}" value="${cycles}" aria-hidden="true"></meter>
+          <span>${cycles} ${cycles === 1 ? "cycle" : "cycles"}</span>
+        </li>`,
+          )
+          .join("")}
+      </ol>`
+        : '<p class="empty">No reports yet. Locations will appear here after a report is submitted.</p>'
+    }
+  </section>`;
 }
 
 function errorPage(message) {
