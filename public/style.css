@@ -310,25 +310,23 @@ input[type="hidden"] {
 }
 .staff-shortcuts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
-  gap: 10px;
-  padding: 14px 0 4px;
-  border: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  border-bottom: 1px solid #c5d5e1;
 }
 .staff-shortcuts a {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid #c5d5e1;
-  border-radius: 6px;
-  background: #f4f7f9;
-  font-weight: bold;
+  padding: 9px;
+  border-radius: 5px 5px 0 0;
+  font-size: 0.92rem;
+  text-align: center;
 }
 .staff-shortcuts a:hover {
   background: #e7f1f7;
-  border-color: #6b8ba3;
 }
 .staff-shortcuts strong {
   min-width: 1.65rem;
@@ -349,4 +347,192 @@ input[type="hidden"] {
 }
 .repeat-list a {
   text-underline-offset: 3px;
+}
+
+.staff-filters .filter-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  margin: 0;
+  font-weight: normal;
+}
+.staff-filters input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #24465d;
+}
+
+.staff-tools {
+  align-items: center;
+  padding: 12px 0;
+}
+.staff-tools button {
+  min-height: 34px;
+  font-size: 0.9rem;
+}
+.staff-reports .status-form {
+  align-items: end;
+}
+.ranked-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.repeat-rank {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 27px;
+  min-height: 27px;
+  background: #e8eff4;
+  border-radius: 4px;
+  color: #24465d;
+  font-weight: bold;
+}
+.ranked-location > div {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .staff-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#submission-confirmation {
+  margin: 12px 0;
+}
+#submission-confirmation p {
+  margin: 4px 0;
+}
+@media (min-width: 600px) {
+  .portal-nav .staff-nav-link {
+    margin-left: auto;
+  }
+}
+
+.submit-panel small {
+  display: block;
+  margin-top: 4px;
+}
+.description-field {
+  flex-basis: 100%;
+}
+.description-field textarea {
+  display: block;
+  width: min(100%, 480px);
+  padding: 8px 9px;
+  resize: vertical;
+  border: 1px solid #697a85;
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
+}
+.history-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.issue-history,
+.location-notes {
+  list-style: none;
+  padding: 0;
+}
+.history-entry {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #c5d5e1;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.history-entry h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.location-notes {
+  margin: 8px 0 12px;
+}
+.location-notes li {
+  padding: 6px 9px;
+  border-left: 3px solid #d5e2ec;
+}
+.location-notes p {
+  margin: 0 0 3px;
+  white-space: pre-wrap;
+}
+
+.icon-control,
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.icon-control {
+  justify-content: center;
+  min-height: 42px;
+  padding: 7px 12px;
+  border-radius: 5px;
+}
+.control-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+.secondary-control {
+  border: 1px solid #b7cbd9;
+  background: #eef4f8;
+  color: #24465d;
+  text-decoration: none;
+}
+.secondary-control:hover {
+  background: #ddebf4;
+  border-color: #829daf;
+  color: #193649;
+}
+.staff-tools .icon-control {
+  min-height: 40px;
+}
+.staff-reports > .report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 18px;
+  padding: 12px;
+}
+.staff-reports .report-status {
+  grid-column: 1;
+}
+.staff-reports .status-form {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.staff-reports .report-notice {
+  grid-column: 1 / -1;
+}
+.history-links {
+  margin-bottom: 18px;
+}
+.history-entry {
+  padding: 14px 16px;
+}
+@media (max-width: 700px) {
+  .staff-reports > .report {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .staff-reports .status-form {
+    grid-column: 1;
+    grid-row: auto;
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .icon-control {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease;
+  }
 }

@@ -154,6 +154,11 @@ function mergeSavedReports(reports, statuses) {
       ...report,
       location: displayLocation(report.location),
       count,
+      notes: Array.isArray(report.notes)
+        ? report.notes.filter(
+            (note) => note && typeof note.text === "string" && note.text.trim(),
+          )
+        : [],
     };
     if (saved.status === statuses[2]) {
       repairedReports.push(saved);
@@ -162,6 +167,7 @@ function mergeSavedReports(reports, statuses) {
     const match = openReports.get(key);
     if (match) {
       match.count += count;
+      match.notes = match.notes.concat(saved.notes);
       // Keep the oldest report number and any repair status already recorded.
       if (statuses.indexOf(report.status) > statuses.indexOf(match.status))
         match.status = report.status;

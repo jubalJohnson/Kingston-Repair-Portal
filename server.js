@@ -4,8 +4,13 @@ const path = require("node:path");
 const { createHash, randomBytes, timingSafeEqual } = require("node:crypto");
 const {
   STATUSES,
+  STAFF_TABS,
+  NOTE_LIMIT,
+  staffPathForStatus,
   publicPage,
+  reportFormPage,
   staffPage,
+  locationHistoryPage,
   signInPage,
   errorPage,
 } = require("./views");
@@ -91,24 +96,55 @@ function createServer({
           );
         }
         if (url.pathname === "/") {
-          const search = (url.searchParams.get("q") || "").slice(0, 90).trim();
+          const search = readSearch(url.searchParams);
           const chosenStatus = url.searchParams.get("status");
           const status = STATUSES.includes(chosenStatus) ? chosenStatus : "";
+          return send(res, 200, publicPage(reports, { search, status }));
+        }
+        if (url.pathname === "/report") {
+          const added = url.searchParams.get("added");
+          const id = Number(url.searchParams.get("id"));
+          const report =
+            ["new", "repeat"].includes(added) &&
+            reports.find((entry) => entry.id === id);
           return send(
             res,
             200,
-            publicPage(reports, url.searchParams.get("added"), {
-              search,
-              status,
-            }),
+            reportFormPage(report ? { added, report } : {}),
           );
         }
-        if (url.pathname === "/staff") {
+        if (url.pathname === "/staff/location") {
+          const id = Number(url.searchParams.get("id"));
+          const returnTo =
+            Number.isSafeInteger(id) && id > 0
+              ? "/staff/location?id=" + id
+              : "/staff";
+          if (!isStaff) return send(res, 200, signInPage("", returnTo));
+          const selected = reports.find((report) => report.id === id);
+          if (!selected)
+            return send(res, 404, errorPage("Location not found."));
+          const key = locationKey(selected.location);
+          const history = reports.filter(
+            (report) => locationKey(report.location) === key,
+          );
+          return send(res, 200, locationHistoryPage(selected, history));
+        }
+        const staffTab = STAFF_TABS.find((tab) => tab.path === url.pathname);
+        if (staffTab) {
           const savedId = Number(url.searchParams.get("saved"));
+          const filters = {
+            path: staffTab.path,
+            search: readSearch(url.searchParams),
+            repeatOnly:
+              staffTab.path === "/staff/repeat" &&
+              url.searchParams.get("repeat") === "1",
+          };
           return send(
             res,
             200,
-            isStaff ? staffPage(reports, savedId) : signInPage(),
+            isStaff
+              ? staffPage(reports, savedId, filters)
+              : signInPage("", staffTab.path),
           );
         }
         return send(res, 404, errorPage("Page not found."));
@@ -142,6 +178,11 @@ function createServer({
       if (!form)
         return send(res, 400, errorPage("Invalid form or form too large."));
       if (url.pathname === "/login") {
+        const destination = form.get("returnTo") || "";
+        const knownPath =
+          STAFF_TABS.some((tab) => tab.path === destination) ||
+          /^\/staff\/location\?id=[1-9]\d*$/.test(destination);
+        const returnTo = knownPath ? destination : "/staff";
         if (now >= attemptWindowEnds) {
           attemptWindowEnds = now + 60_000;
           failedAttempts = 0;
@@ -150,7 +191,7 @@ function createServer({
           return send(
             res,
             429,
-            signInPage("Too many attempts. Try again in one minute."),
+            signInPage("Too many attempts. Try again in one minute.", returnTo),
           );
         const username = (form.get("username") || "").trim();
         const suppliedPassword = form.get("password") || "";
@@ -163,7 +204,7 @@ function createServer({
           return send(
             res,
             401,
-            signInPage("The username or password did not match."),
+            signInPage("The username or password did not match.", returnTo),
           );
         }
         failedAttempts = 0;
@@ -177,7 +218,7 @@ function createServer({
             "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
             SESSION_SECONDS,
         );
-        return redirect(res, "/staff");
+        return redirect(res, returnTo);
       }
 
       if (url.pathname === "/logout") {
@@ -219,7 +260,17 @@ function createServer({
             report.id === id ? { ...report, status } : report,
           ),
         );
-        return redirect(res, "/staff?saved=" + id + "#report-" + id);
+        const params = new URLSearchParams({ saved: String(id) });
+        const search = readSearch(form);
+        if (search) params.set("q", search);
+        return redirect(
+          res,
+          staffPathForStatus(status) +
+            "?" +
+            params.toString() +
+            "#report-" +
+            id,
+        );
       }
 
       const input = (form.get("location") || "").trim();
@@ -230,7 +281,22 @@ function createServer({
           400,
           errorPage("Enter a street or intersection, up to 90 characters."),
         );
+      const description = (form.get("description") || "").trim();
+      if (description.length > NOTE_LIMIT) {
+        return send(
+          res,
+          400,
+          reportFormPage({
+            input,
+            description,
+            error: "Keep the location note to " + NOTE_LIMIT + " characters.",
+          }),
+        );
+      }
       const lastReportedAt = new Date().toISOString();
+      const newNotes = description
+        ? [{ text: description, submittedAt: lastReportedAt }]
+        : [];
       // A permanent repair closes this issue. Keep it as history when a new report comes in.
       const match = reports.find(
         (report) =>
@@ -240,11 +306,19 @@ function createServer({
         save(
           reports.map((report) =>
             report.id === match.id
-              ? { ...report, count: report.count + 1, lastReportedAt }
+              ? {
+                  ...report,
+                  count: report.count + 1,
+                  lastReportedAt,
+                  notes: [...(report.notes || []), ...newNotes],
+                }
               : report,
           ),
         );
-        return redirect(res, "/?added=repeat");
+        return redirect(
+          res,
+          "/report?added=repeat&id=" + match.id + "#submission-confirmation",
+        );
       }
       if (reports.length >= 300)
         return send(res, 409, errorPage("The local demo queue is full."));
@@ -262,9 +336,13 @@ function createServer({
         count: 1,
         lastReportedAt,
         previousRepairId: previousRepairId || null,
+        notes: newNotes,
       };
       save([report, ...reports]);
-      return redirect(res, "/?added=new");
+      return redirect(
+        res,
+        "/report?added=new&id=" + report.id + "#submission-confirmation",
+      );
     } catch (error) {
       console.error(error.message);
       if (!res.headersSent)
@@ -275,6 +353,10 @@ function createServer({
         );
     }
   });
+}
+
+function readSearch(params) {
+  return (params.get("q") || "").slice(0, 90).trim();
 }
 
 function hash(value) {
